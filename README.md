@@ -1,5 +1,7 @@
 # chaos-resilience-lab
 
+[![CI](https://github.com/CelsonF/chaos-resilience-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/CelsonF/chaos-resilience-lab/actions/workflows/ci.yml)
+
 Laboratório de engenharia do caos com Spring Boot. Ele responde a duas perguntas sobre o mesmo sistema:
 
 1. **Ele aguenta?** O [Chaos Monkey for Spring Boot](https://github.com/codecentric/chaos-monkey-spring-boot)
@@ -170,6 +172,12 @@ Uma execução completa (Java 25, 10 CPUs, 40 req/s, 20 s por execução) está 
 - `order-service`: contra um catálogo falso, confere retry (3 tentativas), fallback para o último preço, 503
   sem cache, abertura do circuito, timeout limitando a latência e 404 que não abre o circuito.
 - `chaos-lab`: modelo de custo, percentis, gerador de carga e relatório.
+
+## Integração contínua
+
+O GitHub Actions roda os testes, constrói as três imagens e executa o experimento de caos em todo pull
+request. O job falha se o modo `resilient` violar o SLO. O relatório aparece no resumo do job. Detalhes e
+próximos passos para o time de operações estão em [docs/ci.md](docs/ci.md).
 
 ## Nuvem
 
