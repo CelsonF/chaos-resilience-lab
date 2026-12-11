@@ -1,0 +1,62 @@
+{
+  "family": "chaoslab-chaos-lab",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "1024",
+  "memory": "2048",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/chaoslabTaskExecutionRole",
+  "containerDefinitions": [
+    {
+      "name": "chaos-lab",
+      "image": "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/chaoslab/chaos-lab:${IMAGE_TAG}",
+      "essential": true,
+      "portMappings": [],
+      "environment": [
+        {
+          "name": "LAB_ORDERURL",
+          "value": "http://order-service.chaoslab.local:8080"
+        },
+        {
+          "name": "LAB_ORDERMANAGEMENTURL",
+          "value": "http://order-service.chaoslab.local:9090"
+        },
+        {
+          "name": "LAB_CATALOGURL",
+          "value": "http://catalog-service.chaoslab.local:8081"
+        },
+        {
+          "name": "LAB_CATALOGMANAGEMENTURL",
+          "value": "http://catalog-service.chaoslab.local:9090"
+        },
+        {
+          "name": "LAB_REPORTDIR",
+          "value": "/tmp/reports"
+        },
+        {
+          "name": "LAB_PRINTREPORT",
+          "value": "true"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/chaoslab",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "lab"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "key": "project",
+      "value": "chaos-resilience-lab"
+    }
+  ]
+}

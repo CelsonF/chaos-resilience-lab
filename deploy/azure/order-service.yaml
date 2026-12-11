@@ -1,0 +1,52 @@
+# Container App público: a API de cotação fica na internet; o actuator, não.
+# Variáveis substituídas com envsubst (veja docs/deploy-azure.md).
+location: ${LOCATION}
+name: order-service
+type: Microsoft.App/containerApps
+tags:
+  project: chaos-resilience-lab
+identity:
+  type: UserAssigned
+  userAssignedIdentities:
+    ${IDENTITY_ID}: {}
+properties:
+  managedEnvironmentId: ${ENVIRONMENT_ID}
+  configuration:
+    activeRevisionsMode: Single
+    registries:
+      - server: ${ACR_SERVER}
+        identity: ${IDENTITY_ID}
+    ingress:
+      external: true
+      targetPort: 8080
+      transport: http
+      # Actuator (inclusive /actuator/chaosmonkey) numa porta só acessível dentro do ambiente.
+      additionalPortMappings:
+        - external: false
+          targetPort: 9090
+          exposedPort: 9090
+  template:
+    containers:
+      - name: order-service
+        image: ${ACR_SERVER}/order-service:${IMAGE_TAG}
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: MANAGEMENT_SERVER_PORT
+            value: "9090"
+          - name: CATALOG_BASEURL
+            value: http://catalog-service
+        probes:
+          - type: Readiness
+            httpGet:
+              path: /actuator/health/readiness
+              port: 9090
+          - type: Liveness
+            httpGet:
+              path: /actuator/health/liveness
+              port: 9090
+    # Uma réplica durante o experimento: o Chaos Monkey guarda a configuração em memória, por instância.
+    scale:
+      minReplicas: 1
+      maxReplicas: 1

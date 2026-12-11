@@ -1,0 +1,8 @@
+**/target/
+reports/
+.git/
+.idea/
+*.iml
+.vscode/
+docs/
+deploy/

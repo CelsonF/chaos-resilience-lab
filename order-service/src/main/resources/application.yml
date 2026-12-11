@@ -1,0 +1,85 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: order-service
+  profiles:
+    active: chaos-monkey
+
+catalog:
+  base-url: http://localhost:8081
+  resilient:
+    connect-timeout: 250ms
+    # 200 ms com 3 tentativas venceu 300 ms com 2 no chaos-lab: p95 de 599 ms contra 667 ms e
+    # 3,6 % contra 10,2 % de respostas do cache sob latência, por ~7 % mais chamadas ao catálogo.
+    # Recalibre no ambiente-alvo: o timeout precisa ficar bem acima do p99 normal do catálogo.
+    read-timeout: 200ms
+
+chaos:
+  monkey:
+    # O alvo padrão dos experimentos é o catálogo; aqui o Chaos Monkey fica disponível para
+    # cenários que ataquem o próprio pedido (target: order no chaos-lab).
+    enabled: false
+    watcher:
+      rest-controller: true
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      catalog:
+        # Janela de 10 s em vez de N chamadas: com retries, cada tentativa conta, e uma janela pequena
+        # abre o circuito por puro acaso com 25-33 % de falha. Medido no chaos-lab.
+        sliding-window-type: TIME_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 20
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 250ms
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 5s
+        permitted-number-of-calls-in-half-open-state: 10
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+        ignore-exceptions:
+          - com.chaoslab.order.catalog.ProductNotFoundException
+          - io.github.resilience4j.bulkhead.BulkheadFullException
+  retry:
+    instances:
+      catalog:
+        # Pior caso: 3 tentativas x 200 ms + esperas ≈ 0,8 s antes do fallback.
+        max-attempts: 3
+        wait-duration: 50ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+        ignore-exceptions:
+          - com.chaoslab.order.catalog.ProductNotFoundException
+  bulkhead:
+    instances:
+      catalog:
+        max-concurrent-calls: 25
+        max-wait-duration: 0
+
+management:
+  # Na nuvem, MANAGEMENT_SERVER_PORT=9090 tira o actuator da porta pública.
+  endpoint:
+    chaosmonkey:
+      access: unrestricted
+    health:
+      show-details: always
+      # /actuator/health/liveness e /readiness, usados pelos probes da AWS e da Azure.
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,chaosmonkey,circuitbreakers,retries,bulkheads
+  metrics:
+    tags:
+      application: ${spring.application.name}

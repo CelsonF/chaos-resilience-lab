@@ -1,0 +1,51 @@
+{
+  "family": "chaoslab-catalog-service",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "512",
+  "memory": "1024",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/chaoslabTaskExecutionRole",
+  "containerDefinitions": [
+    {
+      "name": "catalog-service",
+      "image": "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/chaoslab/catalog-service:${IMAGE_TAG}",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 8081,
+          "protocol": "tcp"
+        },
+        {
+          "containerPort": 9090,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "MANAGEMENT_SERVER_PORT",
+          "value": "9090"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/chaoslab",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "catalog"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "key": "project",
+      "value": "chaos-resilience-lab"
+    }
+  ]
+}

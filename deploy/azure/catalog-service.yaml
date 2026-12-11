@@ -1,0 +1,50 @@
+# Container App interno: só o order-service e o chaos-lab, dentro do ambiente, o enxergam.
+# Variáveis substituídas com envsubst (veja docs/deploy-azure.md).
+location: ${LOCATION}
+name: catalog-service
+type: Microsoft.App/containerApps
+tags:
+  project: chaos-resilience-lab
+identity:
+  type: UserAssigned
+  userAssignedIdentities:
+    ${IDENTITY_ID}: {}
+properties:
+  managedEnvironmentId: ${ENVIRONMENT_ID}
+  configuration:
+    activeRevisionsMode: Single
+    registries:
+      - server: ${ACR_SERVER}
+        identity: ${IDENTITY_ID}
+    ingress:
+      external: false
+      targetPort: 8081
+      transport: http
+      # Actuator (inclusive /actuator/chaosmonkey) numa porta só acessível dentro do ambiente.
+      additionalPortMappings:
+        - external: false
+          targetPort: 9090
+          exposedPort: 9090
+  template:
+    containers:
+      - name: catalog-service
+        image: ${ACR_SERVER}/catalog-service:${IMAGE_TAG}
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: MANAGEMENT_SERVER_PORT
+            value: "9090"
+        probes:
+          - type: Readiness
+            httpGet:
+              path: /actuator/health/readiness
+              port: 9090
+          - type: Liveness
+            httpGet:
+              path: /actuator/health/liveness
+              port: 9090
+    # Uma réplica durante o experimento: o Chaos Monkey guarda a configuração em memória, por instância.
+    scale:
+      minReplicas: 1
+      maxReplicas: 1

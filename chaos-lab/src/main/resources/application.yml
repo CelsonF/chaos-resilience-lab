@@ -1,0 +1,98 @@
+spring:
+  application:
+    name: chaos-lab
+  main:
+    web-application-type: none
+    banner-mode: off
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss} %-5level %msg%n"
+
+lab:
+  order-url: http://localhost:8080
+  catalog-url: http://localhost:8081
+  report-dir: reports
+  # true faz o processo terminar com código 1 se o modo resilient violar o SLO (portão de CI).
+  fail-on-slo-breach: false
+  modes: [naive, resilient]
+  # Para rodar só alguns cenários: --lab.only=latencia,queda-do-catalogo
+  only: []
+
+  load:
+    rps: 40
+    duration: 20s
+    warmup: 5s
+    initial-warmup: 15s
+    request-timeout: 10s
+    product-count: 50
+
+  slo:
+    availability: 0.99
+    p95: 800ms
+
+  # Ataques do Chaos Monkey for Spring Boot. level: 1 ataca toda chamada; N ataca 1 a cada N em média.
+  scenarios:
+    - name: linha-de-base
+      description: sem falhas injetadas
+    - name: latencia
+      description: 1 em 3 chamadas ao catálogo demora de 1 a 3 s
+      target: catalog
+      assaults:
+        level: 3
+        latency-active: true
+        latency-range-start: 1000
+        latency-range-end: 3000
+    - name: excecoes
+      description: 1 em 4 chamadas ao catálogo responde 500
+      target: catalog
+      assaults:
+        level: 4
+        exceptions-active: true
+    - name: tempestade
+      description: metade das chamadas ao catálogo atacadas, com latência de 0,8 a 2,5 s ou erro 500
+      target: catalog
+      assaults:
+        level: 2
+        latency-active: true
+        latency-range-start: 800
+        latency-range-end: 2500
+        exceptions-active: true
+    - name: queda-do-catalogo
+      description: toda chamada ao catálogo falha
+      target: catalog
+      assaults:
+        level: 1
+        exceptions-active: true
+
+  cost:
+    capacity:
+      target-rps: 200
+      task-vcpu: 0.5
+      task-memory-gb: 1
+      target-cpu-utilization: 0.6
+      min-replicas: 2
+      max-in-flight-per-replica: 100
+      hours-per-month: 730
+      failure-cost-usd: 0.001
+    # Preços on-demand lidos das APIs públicas de preço da AWS e da Azure em 11/12/2026.
+    # Confira antes de decidir: https://aws.amazon.com/fargate/pricing/ e
+    # https://azure.microsoft.com/pricing/details/container-apps/
+    providers:
+      - name: AWS Fargate
+        vcpu-hour-usd: 0.04048
+        gb-hour-usd: 0.004445
+        fixed-monthly-usd: 16.43
+        notes: >-
+          us-east-1, Linux/x86. Fixo = 1 Application Load Balancer (US$ 0,0225/h); LCUs, NAT Gateway,
+          CloudWatch e transferência de dados não entram. Graviton (ARM) sai por US$ 0,03238/vCPU-h e
+          US$ 0,00356/GB-h; Savings Plans e Spot reduzem mais.
+      - name: Azure Container Apps
+        vcpu-hour-usd: 0.0864
+        gb-hour-usd: 0.0108
+        per-million-requests-usd: 0.40
+        notes: >-
+          eastus, plano de consumo, tarifa ativa (US$ 0,000024/vCPU-s e US$ 0,000003/GiB-s). A cota
+          gratuita mensal (180 mil vCPU-s, 360 mil GiB-s, 2 milhões de requisições) e a tarifa ociosa,
+          mais barata, não entram. O plano Dedicated cobra US$ 0,057077/vCPU-h e US$ 0,004978/GiB-h
+          mais US$ 0,10/h de gestão.

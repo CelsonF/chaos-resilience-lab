@@ -1,0 +1,47 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: catalog-service
+  profiles:
+    # O Chaos Monkey só é carregado com este profile ativo.
+    active: chaos-monkey
+
+catalog:
+  product-count: 50
+  pricing-work-iterations: 2000
+
+chaos:
+  monkey:
+    # Desligado na partida: o chaos-lab liga e configura os ataques em tempo de execução
+    # via /actuator/chaosmonkey. Para atacar desde a partida, use enabled: true.
+    enabled: false
+    watcher:
+      rest-controller: true
+    assaults:
+      level: 3
+      latency-active: false
+      latency-range-start: 1000
+      latency-range-end: 3000
+      exceptions-active: false
+      kill-application-active: false
+
+management:
+  # Na nuvem, MANAGEMENT_SERVER_PORT=9090 tira o actuator da porta pública.
+  endpoint:
+    chaosmonkey:
+      # Laboratório local. Em ambiente compartilhado, proteja este endpoint com autenticação.
+      access: unrestricted
+    health:
+      show-details: always
+      # /actuator/health/liveness e /readiness, usados pelos probes da AWS e da Azure.
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,chaosmonkey
+  metrics:
+    tags:
+      application: ${spring.application.name}
