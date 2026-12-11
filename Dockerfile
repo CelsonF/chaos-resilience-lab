@@ -14,7 +14,7 @@ COPY catalog-service/src catalog-service/src
 COPY order-service/src order-service/src
 COPY chaos-lab/src chaos-lab/src
 ARG MODULE
-RUN test -n "$MODULE" && ./mvnw -q -B -o -pl "$MODULE" -DskipTests package
+RUN test -n "$MODULE" && ./mvnw -q -B -pl "$MODULE" -DskipTests package
 
 FROM eclipse-temurin:25-jre
 ARG MODULE
