@@ -1,4 +1,6 @@
-target/
+# Só as pastas de build do Maven; um pacote Java chamado target não pode sumir.
+/target/
+/*/target/
 reports/
 *.log
 .idea/
