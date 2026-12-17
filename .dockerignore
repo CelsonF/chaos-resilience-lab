@@ -1,4 +1,6 @@
-**/target/
+# Só as pastas de build do Maven; **/target/ também escondia o pacote com.chaoslab.lab.target.
+target
+*/target
 reports/
 .git/
 .idea/
