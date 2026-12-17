@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: Cenários do chaos-lab separados por vírgula (vazio roda todos)
+        required: false
+        default: ""
+      rps:
+        description: Requisições por segundo em cada execução
+        required: false
+        default: "40"
+      duration:
+        description: Duração de cada execução (por exemplo 15s ou 1m)
+        required: false
+        default: "15s"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Compilar e testar
+        run: ./mvnw -B verify
+      - name: Guardar relatórios dos testes
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: "**/target/surefire-reports/"
+
+  images:
+    name: Imagem ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [catalog-service, order-service, chaos-lab]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      # Só constrói. Publicar no GHCR, ECR ou ACR fica como próximo passo (docs/ci.md).
+      - name: Construir a imagem
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: MODULE=${{ matrix.module }}
+          tags: chaoslab/${{ matrix.module }}:${{ github.sha }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.module }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.module }}
+
+  chaos:
+    name: Experimento de caos
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # Sobe os dois serviços no runner, roda os cenários nos modos naive e resilient e falha se o
+      # resilient violar o SLO. O naive viola por definição e não conta para o resultado.
+      - name: Rodar o chaos-lab
+        env:
+          SCENARIOS: ${{ inputs.scenarios }}
+          RPS: ${{ inputs.rps || '40' }}
+          DURATION: ${{ inputs.duration || '15s' }}
+        run: |
+          args=(--lab.fail-on-slo-breach=true --lab.load.rps="$RPS" --lab.load.duration="$DURATION")
+          if [[ -n "$SCENARIOS" ]]; then
+            args+=(--lab.only="$SCENARIOS")
+          fi
+          scripts/run-lab.sh "${args[@]}"
+      - name: Publicar o relatório no resumo do job
+        if: always()
+        run: |
+          report=$(ls -1 reports/*/relatorio.md 2>/dev/null | tail -1)
+          if [[ -n "$report" ]]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "O chaos-lab não gerou relatório. Veja os logs dos serviços no artefato chaos-report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Guardar relatório e logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chaos-report
+          path: |
+            reports/
+            target/lab-logs/
+          if-no-files-found: ignore
